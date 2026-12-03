@@ -181,6 +181,8 @@ class NodeViewer(QtWidgets.QGraphicsView):
         # workaround fix: Clear the QMenuBar so the QAction shotcuts don't
         #                 conflict with existing parent host app.
         self._ctx_menu_bar.clear()
+        self.clear_key_state()
+        self._cursor_text.setVisible(False)
         return super(NodeViewer, self).focusOutEvent(event)
 
     # --- private ---
@@ -386,6 +388,7 @@ class NodeViewer(QtWidgets.QGraphicsView):
         return super(NodeViewer, self).contextMenuEvent(event)
 
     def mousePressEvent(self, event):
+        self._update_modifier_state(event.modifiers())
         if event.button() == QtCore.Qt.LeftButton:
             self.LMB_state = True
         elif event.button() == QtCore.Qt.RightButton:
@@ -510,6 +513,7 @@ class NodeViewer(QtWidgets.QGraphicsView):
             super(NodeViewer, self).mousePressEvent(event)
 
     def mouseReleaseEvent(self, event):
+        self._update_modifier_state(event.modifiers())
         if event.button() == QtCore.Qt.LeftButton:
             self.LMB_state = False
         elif event.button() == QtCore.Qt.RightButton:
@@ -579,6 +583,7 @@ class NodeViewer(QtWidgets.QGraphicsView):
         super(NodeViewer, self).mouseReleaseEvent(event)
 
     def mouseMoveEvent(self, event):
+        self._update_modifier_state(event.modifiers())
         if self.ALT_state and self.SHIFT_state:
             if self.pipe_slicing:
                 if self.LMB_state and self._SLICER_PIPE.isVisible():
@@ -701,6 +706,12 @@ class NodeViewer(QtWidgets.QGraphicsView):
     def dragLeaveEvent(self, event):
         event.ignore()
 
+    def _update_modifier_state(self, modifiers):
+        alt_shift = QtCore.Qt.AltModifier | QtCore.Qt.ShiftModifier
+        self.ALT_state = modifiers in (QtCore.Qt.AltModifier, alt_shift)
+        self.CTRL_state = modifiers == QtCore.Qt.ControlModifier
+        self.SHIFT_state = modifiers in (QtCore.Qt.ShiftModifier, alt_shift)
+
     def keyPressEvent(self, event):
         """
         Key press event re-implemented to update the states for attributes:
@@ -711,14 +722,7 @@ class NodeViewer(QtWidgets.QGraphicsView):
         Args:
             event (QtGui.QKeyEvent): key event.
         """
-        self.ALT_state = event.modifiers() == QtCore.Qt.AltModifier
-        self.CTRL_state = event.modifiers() == QtCore.Qt.ControlModifier
-        self.SHIFT_state = event.modifiers() == QtCore.Qt.ShiftModifier
-
-        # Todo: find a better solution to catch modifier keys.
-        if event.modifiers() == (QtCore.Qt.AltModifier | QtCore.Qt.ShiftModifier):
-            self.ALT_state = True
-            self.SHIFT_state = True
+        self._update_modifier_state(event.modifiers())
 
         if self._LIVE_PIPE.isVisible():
             super(NodeViewer, self).keyPressEvent(event)
@@ -752,9 +756,16 @@ class NodeViewer(QtWidgets.QGraphicsView):
         Args:
             event (QtGui.QKeyEvent): key event.
         """
-        self.ALT_state = event.modifiers() == QtCore.Qt.AltModifier
-        self.CTRL_state = event.modifiers() == QtCore.Qt.ControlModifier
-        self.SHIFT_state = event.modifiers() == QtCore.Qt.ShiftModifier
+        modifiers = event.modifiers()
+        released_modifier = {
+            QtCore.Qt.Key_Alt: QtCore.Qt.AltModifier,
+            QtCore.Qt.Key_Control: QtCore.Qt.ControlModifier,
+            QtCore.Qt.Key_Shift: QtCore.Qt.ShiftModifier,
+        }.get(event.key())
+        # Qt can include the released key in the event's modifiers.
+        if released_modifier is not None and not event.isAutoRepeat():
+            modifiers &= ~released_modifier
+        self._update_modifier_state(modifiers)
         super(NodeViewer, self).keyReleaseEvent(event)
 
         # hide and reset cursor text.
